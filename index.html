@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Starry Sky - 璀璨星空</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #030510; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  .overlay { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); color: rgba(220, 232, 255, 0.72); font-size: clamp(12px, 2.5vw, 14px); letter-spacing: 1.5px; pointer-events: none; text-align: center; text-shadow: 0 0 10px rgba(100, 160, 255, 0.5); white-space: nowrap; }
+</style>
+</head>
+<body>
+<canvas id="sky"></canvas>
+<div class="overlay">移动鼠标连接星辰 · 点击夜空召唤流星</div>
+<script>
+const canvas = document.getElementById('sky');
+const ctx = canvas.getContext('2d');
+let w, h, dpr, stars = [], meteors = [], particles = [];
+const pointer = { x: -9999, y: -9999, active: false };
+const nebulae = [
+  { x: 0.25, y: 0.3, r: 0.45, c1: 'rgba(56, 40, 130, 0.24)', c2: 'rgba(18, 12, 48, 0)' },
+  { x: 0.75, y: 0.65, r: 0.5, c1: 'rgba(20, 82, 138, 0.22)', c2: 'rgba(8, 24, 52, 0)' },
+  { x: 0.5, y: 0.48, r: 0.38, c1: 'rgba(120, 38, 110, 0.16)', c2: 'rgba(25, 10, 35, 0)' }
+];
+
+function resize() {
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  w = window.innerWidth;
+  h = window.innerHeight;
+  canvas.width = w * dpr;
+  canvas.height = h * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  initStars();
+}
+
+function initStars() {
+  const count = Math.min(280, Math.floor((w * h) / 4500));
+  const colors = ['#ffffff', '#ffe9c4', '#d4e4ff', '#b5d0ff', '#ffd2a1'];
+  stars = Array.from({ length: count }, () => ({
+    x: Math.random() * w,
+    y: Math.random() * h,
+    r: Math.random() * 1.7 + 0.4,
+    alpha: Math.random(),
+    speed: Math.random() * 0.02 + 0.005,
+    vx: (Math.random() - 0.5) * 0.08,
+    vy: (Math.random() - 0.5) * 0.08,
+    color: colors[Math.floor(Math.random() * colors.length)]
+  }));
+}
+
+function spawnMeteor(sx, sy) {
+  const startX = sx !== undefined ? sx : Math.random() * w * 0.8 + w * 0.1;
+  const startY = sy !== undefined ? sy : Math.random() * h * 0.35;
+  const angle = Math.PI / 4 + (Math.random() - 0.5) * 0.3;
+  const speed = 10 + Math.random() * 7;
+  meteors.push({
+    x: startX, y: startY,
+    vx: Math.cos(angle) * speed,
+    vy: Math.sin(angle) * speed,
+    len: 90 + Math.random() * 80,
+    alpha: 1,
+    decay: 0.015 + Math.random() * 0.01
+  });
+}
+
+function addSparkle(x, y) {
+  for (let i = 0; i < 3; i++) {
+    particles.push({
+      x, y,
+      vx: (Math.random() - 0.5) * 1.6,
+      vy: (Math.random() - 0.5) * 1.6,
+      r: Math.random() * 1.8 + 0.5,
+      alpha: 0.9
+    });
+  }
+}
+
+function draw() {
+  const bg = ctx.createLinearGradient(0, 0, 0, h);
+  bg.addColorStop(0, '#02040d');
+  bg.addColorStop(0.55, '#070b1e');
+  bg.addColorStop(1, '#0c142e');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  const px = pointer.active ? (pointer.x / w - 0.5) * 24 : 0;
+  const py = pointer.active ? (pointer.y / h - 0.5) * 24 : 0;
+
+  nebulae.forEach(n => {
+    const nx = n.x * w - px * 0.6;
+    const ny = n.y * h - py * 0.6;
+    const nr = Math.max(w, h) * n.r;
+    const g = ctx.createRadialGradient(nx, ny, 0, nx, ny, nr);
+    g.addColorStop(0, n.c1);
+    g.addColorStop(1, n.c2);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(nx, ny, nr, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  stars.forEach(s => {
+    s.x = (s.x + s.vx + w) % w;
+    s.y = (s.y + s.vy + h) % h;
+    s.alpha += s.speed;
+    if (s.alpha > 1 || s.alpha < 0.15) s.speed *= -1;
+    ctx.globalAlpha = Math.max(0.15, Math.min(1, s.alpha));
+    ctx.fillStyle = s.color;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (pointer.active) {
+      const dx = s.x - pointer.x;
+      const dy = s.y - pointer.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 130) {
+        ctx.strokeStyle = `rgba(150, 200, 255, ${(1 - dist / 130) * 0.45})`;
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.moveTo(s.x, s.y);
+        ctx.lineTo(pointer.x, pointer.y);
+        ctx.stroke();
+      }
+    }
+  });
+  ctx.globalAlpha = 1;
+
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx;
+    p.y += p.vy;
+    p.alpha -= 0.025;
+    if (p.alpha <= 0) { particles.splice(i, 1); continue; }
+    ctx.fillStyle = `rgba(180, 220, 255, ${p.alpha})`;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  if (Math.random() < 0.012) spawnMeteor();
+  for (let i = meteors.length - 1; i >= 0; i--) {
+    const m = meteors[i];
+    const tx = m.x - (m.vx / Math.hypot(m.vx, m.vy)) * m.len;
+    const ty = m.y - (m.vy / Math.hypot(m.vx, m.vy)) * m.len;
+    const grad = ctx.createLinearGradient(m.x, m.y, tx, ty);
+    grad.addColorStop(0, `rgba(255, 255, 255, ${m.alpha})`);
+    grad.addColorStop(1, 'rgba(120, 180, 255, 0)');
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(m.x, m.y);
+    ctx.lineTo(tx, ty);
+    ctx.stroke();
+    m.x += m.vx;
+    m.y += m.vy;
+    m.alpha -= m.decay;
+    if (m.alpha <= 0) meteors.splice(i, 1);
+  }
+  requestAnimationFrame(draw);
+}
+
+window.addEventListener('resize', resize);
+window.addEventListener('pointermove', e => {
+  pointer.x = e.clientX;
+  pointer.y = e.clientY;
+  pointer.active = true;
+  addSparkle(e.clientX, e.clientY);
+});
+window.addEventListener('pointerdown', e => {
+  pointer.x = e.clientX;
+  pointer.y = e.clientY;
+  pointer.active = true;
+  spawnMeteor(e.clientX, e.clientY);
+});
+window.addEventListener('pointerleave', () => { pointer.active = false; });
+
+resize();
+draw();
+</script>
+</body>
+</html>
